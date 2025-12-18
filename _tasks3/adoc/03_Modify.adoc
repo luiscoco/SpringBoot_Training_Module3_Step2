@@ -1,0 +1,104 @@
+= Adding Data Modification Capabilities
+
+In this task, we’ll add POST and PUT endpoints to enable clients to add and modify flight data in the REST API. This task will also explain why `origin`, `destination`, and `carrier` fields may not be set properly when adding or updating flights, even though data is passed in the request.
+
+== Step 1: Update FlightController with POST and PUT Endpoints
+
+First, add methods to handle adding new flights and updating existing ones. Note that even with these endpoints, `origin`, `destination`, and `carrier` fields may not be set correctly due to the way JSON is mapped to nested entities.
+
+[source,java]
+----
+@PostMapping
+public Flight addFlight(@RequestBody Flight flight) {
+    return dataService.saveFlight(flight);
+}
+
+@PutMapping("/{id}")
+public Flight updateFlight(@PathVariable Long id, @RequestBody Flight flight) {
+    flight.setId(id);
+    return dataService.saveFlight(flight);
+}
+----
+
+**Explanation:**
+
+- **`@PostMapping`**: Handles HTTP POST requests to add new flights.
+- **`@PutMapping("/{id}")`**: Handles HTTP PUT requests to update existing flights.
+- **`@RequestBody`**: Maps the incoming JSON body to a `Flight` Java object.
+- **`dataService.saveFlight(flight)`**: Saves or updates the flight in the database.
+
+== Step 2: Implement `saveFlight` Method in DataService
+
+Ensure that your `DataService` interface and its implementation (`DBDataService`) have a `saveFlight` method, which will persist the `Flight` object to the database.
+
+[source,java]
+----
+// In DataService interface
+Flight saveFlight(Flight flight);
+
+// In DBDataService class
+@Override
+public Flight saveFlight(Flight flight) {
+    return flightRepository.save(flight);
+}
+----
+
+== Step 3: Test Using IntelliJ IDEA HTTP Client
+
+Create an HTTP request file in IntelliJ IDEA to test your endpoints. The following requests demonstrate how you might structure the payloads, but remember that `origin`, `destination`, and `carrier` will not be set without additional handling.
+
+This file should have the extension `.http` or `.rest`.
+
+Each request must be separated with 3 # symbols (+++###+++) on a separate line.
+
+**Add a Flight**
+
+[source,http]
+----
+POST http://localhost:8080/api/flights
+Content-Type: application/json
+
+{
+    "originAirportCode": "JFK",
+    "destinationAirportCode": "LAX",
+    "carrierCode": "AA",
+    "flightDate": "2023-10-15"
+}
+----
+
+**Validate the Response**
+
+After sending the POST request, you may see the `Flight` response, but without the `origin`, `destination`, and `carrier` fields populated as expected. This is due to the way JSON is mapped to nested entities. Additional code is needed to fetch the related entities based on the provided codes.
+
+**Update a Flight**
+
+[source,http]
+----
+PUT http://localhost:8080/api/flights/1
+Content-Type: application/json
+
+{
+    "originAirportCode": "JFK",
+    "destinationAirportCode": "SFO",
+    "carrierCode": "AA",
+    "flightDate": "2023-10-16"
+}
+----
+
+**Explanation**:
+
+- Replace `1` with the actual flight ID you want to update.
+- Adjust the JSON payload as needed.
+
+
+== Why `origin`, `destination`, and `carrier` are not set properly
+
+When adding or updating flights, you may encounter issues where `origin`, `destination`, and `carrier` are not set as expected. This occurs because:
+
+- **Entity Relationships**: The `Flight` entity has `ManyToOne` relationships with `Airport` and `Carrier`, meaning that `origin`, `destination`, and `carrier` fields are expected to be references to existing `Airport` and `Carrier` entities.
+- **JSON Mapping**: When sending a request, simply including `originAirportCode`, `destinationAirportCode`, and `carrierCode` as strings is not enough to set the `origin`, `destination`, and `carrier` entities. The JSON-to-object mapping does not automatically resolve these codes into actual `Airport` and `Carrier` entities.
+- **Nested Entity Requirements**: Spring’s default object mapper does not know how to translate string identifiers (e.g., `"originAirportCode": "JFK"`) into existing `Airport` or `Carrier` entities. Therefore, these fields remain `null` unless additional code is added to look up and set the entities manually.
+
+== Conclusion
+
+The issue with `origin`, `destination`, and `carrier` fields not being set lies in the way entity references are handled in Spring’s JSON mapping. Additional code is needed to fetch these related entities based on the provided codes, as the mapping does not automatically translate codes into existing `Airport` or `Carrier` entities.

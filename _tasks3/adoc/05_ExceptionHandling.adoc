@@ -1,0 +1,143 @@
+= Exception Handling with `@ControllerAdvice`
+
+In this task, we’ll implement centralized exception handling using Spring’s `@ControllerAdvice`. Additionally, we’ll create a custom handler for `ResourceNotFoundException` to provide consistent error responses when related entities (e.g., `Airport`, `Carrier`) are not found.
+
+== Step 1: Create Custom Exception Classes
+
+Define custom exceptions for cases when a flight or a related entity is not found.
+
+**`FlightNotFoundException`**
+
+[source,java]
+----
+package com.luxoft.flights.exceptions;
+
+public class FlightNotFoundException extends RuntimeException {
+    public FlightNotFoundException(Long id) {
+        super("Flight not found with id: " + id);
+    }
+}
+----
+
+**`ResourceNotFoundException`**
+
+This exception will be used in the `FlightMapper` for cases when `Airport` or `Carrier` entities cannot be found based on their codes.
+
+[source,java]
+----
+package com.luxoft.flights.exceptions;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public class ResourceNotFoundException extends RuntimeException {
+    public ResourceNotFoundException(String message) {
+        super(message);
+    }
+}
+----
+
+**Explanation:**
+
+- **`@ResponseStatus(HttpStatus.NOT_FOUND)`**: Annotates `ResourceNotFoundException` to automatically return a 404 status code when thrown, indicating that a requested resource is unavailable.
+
+== Step 2: Modify the Controller to Throw FlightNotFoundException
+
+Introduce method in `FlightController` to show information about a specific flight by its ID. It throws `FlightNotFoundException` when a flight is not found.
+
+[source,java]
+----
+@GetMapping("/{id}")
+public Flight getFlightById(@PathVariable Long id) {
+    return dataService.getFlightById(id)
+      .orElseThrow(() -> new FlightNotFoundException(id));
+}
+----
+
+Also add getFlightById method to `DataService` interface and implement it in `DBDataService` class.
+
+*NB:* Don't forget to add the method signature to the DataService interface before implementing it in DBDataService.
+
+== Step 3: Implement `@RestControllerAdvice` with Global Exception Handlers
+
+Create a `GlobalExceptionHandler` class to manage custom exception responses, including `ResourceNotFoundException` and `FlightNotFoundException`.
+
+[source,java]
+----
+package com.luxoft.flights.exceptions;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(FlightNotFoundException.class)
+    public ResponseEntity<String> handleFlightNotFound(FlightNotFoundException ex) {
+        return new ResponseEntity<>(ex.getMessage(), HttpStatus.NOT_FOUND);
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<String> handleResourceNotFound(ResourceNotFoundException ex) {
+        return new ResponseEntity<>(ex.getMessage(), HttpStatus.NOT_FOUND);
+    }
+
+    // Additional exception handlers can be added here if needed
+}
+----
+
+**Explanation:**
+
+- **`@RestControllerAdvice`**: Specializes `@ControllerAdvice` for REST controllers, enabling centralized exception handling.
+- **`@ExceptionHandler`**: Specifies which exception type each handler method addresses.
+- **ResponseEntity**: Customizes HTTP responses, including status codes and error messages, allowing more informative responses for clients.
+
+== Step 4: Test Exception Handling
+
+Use IntelliJ IDEA's HTTP client to test the exception handling.
+Add this request to the `.http` file.
+
+**Test FlightNotFoundException**
+
+[source,http]
+----
+GET http://localhost:8080/api/flights/999
+----
+
+**Expected Response:**
+
+- **Status Code**: 404 Not Found
+- **Body**: `Flight not found with id: 999`
+
+**Test ResourceNotFoundException for Invalid Airport or Carrier**
+
+To test `ResourceNotFoundException`, attempt to add or update a flight with an invalid `originAirportCode`, `destinationAirportCode`, or `carrierCode`.
+
+[source,http]
+----
+POST http://localhost:8080/api/flights
+Content-Type: application/json
+
+{
+  "tailNum": "AA123",
+  "flightDate": "2023-10-15",
+  "originAirportCode": "INVALID_CODE",
+  "destinationAirportCode": "LAX",
+  "carrierCode": "AA",
+  "depDelay": 10,
+  "arrDelay": 5,
+  "cancelled": 0
+}
+----
+
+**Expected Response:**
+
+- **Status Code**: 404 Not Found
+- **Body**: `Origin airport not found` (or a similar message, depending on the invalid code provided)
+
+== Conclusion
+
+By implementing `@ControllerAdvice` and adding custom exception handling, you’ve centralized your error-handling logic, making your API responses consistent and user-friendly. This approach also provides clear messages when a flight, airport, or carrier is not found, enhancing the maintainability and robustness of your API.

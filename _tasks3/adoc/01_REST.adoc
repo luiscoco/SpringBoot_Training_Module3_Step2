@@ -1,0 +1,133 @@
+= Developing a REST API and Introducing Controllers
+
+In this task, we will transform our command-line Spring Boot application into a RESTful API by introducing controllers. This will allow clients to interact with our application over HTTP, enabling integration with web interfaces or other services.
+
+== Step 1: Add Spring Web Dependency
+
+Ensure that your project includes the Spring Web dependency. If you're using Maven, add the following to your `pom.xml`:
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-web</artifactId>
+</dependency>
+----
+
+== Step 2: Create a FlightController Class
+
+Create a new package `com.luxoft.flights.controllers` and add a `FlightController` class.
+
+[source,java]
+----
+package com.luxoft.flights.controllers;
+
+import com.luxoft.flights.model.Flight;
+import com.luxoft.flights.services.DataService;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/flights")
+public class FlightController {
+
+    private final DataService dataService;
+
+    public FlightController(DataService dataService) {
+        this.dataService = dataService;
+    }
+
+    @GetMapping
+    public List<Flight> getAllFlights() {
+        return dataService.getFlights();
+    }
+
+    @GetMapping("/origin/{airportCode}")
+    public List<Flight> getFlightsByOrigin(@PathVariable String airportCode) {
+        return dataService.getFlightsByOrigin(airportCode);
+    }
+
+    @GetMapping("/carrier/{carrierCode}")
+    public List<Flight> getFlightsByCarrier(@PathVariable String carrierCode) {
+        return dataService.getFlightsByCarrier(carrierCode);
+    }
+
+    @GetMapping("/state/{stateName}")
+    public List<Flight> getFlightsByState(@PathVariable String stateName) {
+        return dataService.getFlightsByState(stateName);
+    }
+}
+----
+
+**Explanation:**
+
+- **`@RestController`**: Indicates that this class handles HTTP requests and returns data in JSON format.
+- **`@RequestMapping("/api/flights")`**: Base URL for all flight-related endpoints.
+- **Endpoint Methods**: Each method corresponds to an HTTP GET request to fetch data.
+
+== Step 3: Remove Command-Line Runner
+
+Since we're converting the application to a REST API, the command-line interface is no longer needed. Remove or comment out the existing `CommandLineRunner` bean in your `FlightsApplication` class.
+
+[source,java]
+----
+// Remove or comment out the CommandLineRunner bean
+//@Bean
+//@Profile("!test")
+//CommandLineRunner run(DataService dataService, DataLoader dataLoader) throws Exception {
+//    // ...
+//}
+----
+
+However, we still need to initialize the database with sample data. You can do this by adding a new `CommandLineRunner` bean that calls the `loadData` method in the `DataLoader` class:
+
+[source,java]
+----
+@Bean
+CommandLineRunner runner(DataLoader dataLoader) {
+    return args -> {
+        dataLoader.loadData();
+        System.out.println("Data loaded successfully.");
+    };
+}
+----
+
+
+== Step 4: Test the REST API
+
+Run your application and test the endpoints using a tool like cURL, Postman, or your web browser.
+
+- **Get All Flights**
+
+GET http://localhost:8080/api/flights
+
+**Get Flights by Origin**
+
+GET http://localhost:8080/api/flights/origin/{airportCode}
+
+For example:
+http://localhost:8080/api/flights/origin/JFK
+
+**Get Flights by Carrier**
+
+GET http://localhost:8080/api/flights/carrier/{carrierCode}
+
+For example:
+
+- http://localhost:8080/api/flights/carrier/AA
+
+**Get Flights by State**
+
+GET http://localhost:8080/api/flights/state/{stateName}
+
+For example:
+
+- http://localhost:8080/api/flights/state/New%20York
+
+- http://localhost:8080/api/flights/state/California
+
+
+== Conclusion
+
+By completing this task, you've successfully transformed your application into a RESTful API using Spring Boot controllers. Clients can now interact with your application over HTTP, enhancing its accessibility and integration capabilities.

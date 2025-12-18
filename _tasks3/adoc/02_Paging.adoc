@@ -1,0 +1,79 @@
+= Implementing Pagination and Sorting
+
+In this task, we will add pagination and sorting to our REST API endpoints, which is useful for handling large datasets and improving performance by controlling the volume of data returned in each request.
+
+== Step 1: Add Pageable and Sort Parameters to Repository Methods
+
+In the `FlightRepository` interface, modify the method to accept `Pageable` as a parameter to support pagination and sorting.
+
+[source,java]
+----
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+public interface FlightRepository extends JpaRepository<Flight, Long> {
+    Page<Flight> findByOriginAirportCode(String airportCode, Pageable pageable);
+}
+----
+
+**Explanation:**
+
+- **`Pageable`**: Enables pagination and sorting capabilities by specifying page number, size, and sort criteria.
+- **`Page<Flight>`**: The result type returns a `Page` object, which includes information like total pages, total elements, and the current page.
+
+== Step 2: Modify Controller to Accept Pageable and Sort Parameters
+
+Update the `FlightController` to include pagination and sorting parameters.
+
+[source,java]
+----
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.web.bind.annotation.RequestParam;
+
+@GetMapping("/origin/{airportCode}")
+public Page<Flight> getFlightsByOrigin(
+            @PathVariable String airportCode,
+            Pageable pageable) {
+    return dataService.getFlightsByOrigin(airportCode, pageable);
+}
+----
+
+**Explanation:**
+
+- **Pageable Argument**: By adding `Pageable pageable` as a parameter, Spring Boot automatically recognizes pagination and sorting parameters in the URL, such as `page`, `size`, and `sort`.
+- **Sample Request**: `GET http://localhost:8080/api/flights/origin?airportCode=JFK&page=0&size=5&sort=flightDate,desc`
+
+== Step 3: Update Data Service to Support Pagination and Sorting
+
+Update the `DBDataService` class to pass the `Pageable` parameter to the repository method.
+
+[source,java]
+----
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+public Page<Flight> getFlightsByOrigin(
+            String airportCode,
+            Pageable pageable) {
+    return flightRepository.findByOriginAirportCode(airportCode, pageable);
+}
+----
+
+== Step 4: Test Pagination and Sorting
+
+Test the pagination and sorting functionality by making requests with different `page`, `size`, and `sort` parameters.
+
+**Example Requests**
+
+- **First Page of 5 Flights, Sorted by Flight Date (Descending)**:
+
+GET http://localhost:8080/api/flights/origin/JFK?page=0&size=3&sort=flightDate,desc
+
+- **Second Page of 10 Flights, Sorted by Carrier Code (Ascending)**:
+
+GET http://localhost:8080/api/flights/origin/JFK?page=1&size=10&sort=depDelay,asc
+
+== Conclusion
+
+With pagination and sorting, your API can handle large datasets more efficiently and allow clients to specify how data is ordered and retrieved, improving both usability and performance.

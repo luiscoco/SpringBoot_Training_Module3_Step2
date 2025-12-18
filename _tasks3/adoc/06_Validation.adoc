@@ -1,0 +1,133 @@
+= Form Validation
+
+In this task, we will expand our centralized exception handling to cover form validation errors, using Spring's `@ControllerAdvice`. This approach will ensure that both custom exceptions and validation errors are handled in a consistent manner across the application.
+
+== Step 1: Add dependencies
+
+Ensure you have the necessary dependencies in your `pom.xml` file to use Spring's validation framework.
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-validation</artifactId>
+</dependency>
+----
+
+This dependency includes the necessary classes and annotations for validation.
+
+== Step 2: Update the Flight Model with Validation Annotations
+
+Add validation annotations to the `FlightDTO` to enforce constraints on input data.
+
+[source,java]
+----
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.util.Date;
+
+public class FlightDTO {
+    @NotNull
+    private String originAirportCode;
+    @NotNull
+    private String destinationAirportCode;
+    @NotNull
+    private String carrierCode;
+
+    @Size(min = 3, max = 6, message = "Tail number must have 3 to 6 characters.")
+    private String tailNum;
+
+    // ...
+}
+----
+
+**Explanation:**
+
+- **`@NotNull`**: Ensures that the field cannot be null.
+- **`@Size`**: Specifies the length constraints for a field.
+
+== Step 2: Enable Validation in the Controller
+
+To validate input data, add `@Valid` to the `Flight` parameter in your controller's `POST` and `PUT` methods.
+
+[source,java]
+----
+@PostMapping
+public Flight addFlight(@Valid @RequestBody FlightDTO flightDTO) {
+    Flight flight = flightMapper.toFlight(flightDTO);
+    return dataService.saveFlight(flight);
+}
+
+@PutMapping("/{id}")
+public Flight updateFlight(@PathVariable Long id, @Valid @RequestBody FlightDTO flightDTO) {
+    Flight flight = flightMapper.toFlight(flightDTO);
+    flight.setId(id);
+    return dataService.saveFlight(flight);
+}
+----
+
+**Explanation:**
+
+- **`@Valid`**: Triggers validation on the `FlightDTO` object based on the constraints defined in the model.
+
+== Step 3: Extend `GlobalExceptionHandler` to Handle Validation Errors
+
+Update the `GlobalExceptionHandler` class to handle `MethodArgumentNotValidException`, which is thrown when a validation error occurs.
+
+[source,java]
+----
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+
+@ExceptionHandler(MethodArgumentNotValidException.class)
+public ResponseEntity<Map<String, String>> handleValidationExceptions(MethodArgumentNotValidException ex) {
+    Map<String, String> errors = new HashMap<>();
+    for (FieldError error : ex.getBindingResult().getFieldErrors()) {
+        errors.put(error.getField(), error.getDefaultMessage());
+    }
+    return new ResponseEntity<>(errors, HttpStatus.BAD_REQUEST);
+}
+----
+
+**Explanation:**
+
+- **`MethodArgumentNotValidException`**: Exception thrown when validation fails.
+- **`FieldError`**: Represents each field error, allowing extraction of the field name and error message.
+- **Response Structure**: The response is a map with field names as keys and error messages as values, making it clear and accessible.
+
+== Step 4: Test Validation Error Handling
+
+Test the validation error handling by sending invalid data through the API.
+
+[source,http]
+----
+POST http://localhost:8080/api/flights
+Content-Type: application/json
+
+{
+  "tailNum": "AA123",
+  "flightDate": "2023-10-15",
+  "destinationAirportCode": "LAX",
+  "carrierCode": "AA",
+  "depDelay": 10,
+  "arrDelay": 5,
+  "cancelled": 0
+}
+----
+
+**Expected Response:**
+
+[source,json]
+----
+{
+  "tailNum": "Tail number must be 6 characters long",
+  "originAirportCode": "must not be null"
+}
+----
+
+**Explanation:**
+
+- The response contains detailed error messages for each field that failed validation.
+- The status code indicates that the request was invalid.
+

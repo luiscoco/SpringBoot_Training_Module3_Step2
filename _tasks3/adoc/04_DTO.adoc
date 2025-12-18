@@ -1,0 +1,315 @@
+= Using DTO with a Mapper
+
+In this task, we’ll resolve the issue with setting `origin`, `destination`, and `carrier` fields in the `Flight` entity by introducing a `FlightDTO` (Data Transfer Object) and a dedicated `FlightMapper` class. The `FlightDTO` will handle incoming requests with simple field codes, and `FlightMapper` will convert these to a `Flight` entity by looking up references to existing `Airport` and `Carrier` entities before saving.
+
+== Step 1: Create the FlightDTO Class
+
+Define a `FlightDTO` class to represent incoming flight data in a simplified format. This class will include fields for `originAirportCode`, `destinationAirportCode`, and `carrierCode` instead of nested `Airport` and `Carrier` entities. Place this class in a separate package, `com.luxoft.flights.dto`.
+
+[source,java]
+----
+package com.luxoft.flights.dto;
+
+public class FlightDTO {
+    private String originAirportCode;
+    private String destinationAirportCode;
+    private String carrierCode;
+    private String tailNum;
+    private Date flightDate;
+    private int depDelay;
+    private int arrDelay;
+    private int cancelled;
+
+    // Getters and setters
+}
+----
+
+**Explanation:**
+
+- **FlightDTO Fields**: By including only codes for `origin`, `destination`, and `carrier`, `FlightDTO` represents the simplified structure of incoming JSON data.
+- **No Nested Entities**: This approach prevents issues with JSON mapping and allows us to handle entity lookups manually.
+
+== Step 2: Create services for Airport and Carrier
+
+We need to find `Airport` and `Carrier` entities based on their codes. Create services for `Airport` and `Carrier` to handle these lookups.
+
+[source,java]
+----
+package com.luxoft.flights.services;
+
+import com.luxoft.flights.model.Airport;
+import com.luxoft.flights.repositories.AirportRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.Optional;
+
+@Service
+public class AirportService {
+
+    private final AirportRepository airportRepository;
+
+    public AirportService(AirportRepository airportRepository) {
+        this.airportRepository = airportRepository;
+    }
+
+    public Optional<Airport> findByCode(String code) {
+        return airportRepository.findByAirportCode(code);
+    }
+}
+----
+
+[source,java]
+----
+package com.luxoft.flights.services;
+
+import com.luxoft.flights.model.Carrier;
+import com.luxoft.flights.repositories.CarrierRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.Optional;
+
+@Service
+public class CarrierService {
+
+    private final CarrierRepository carrierRepository;
+
+    public CarrierService(CarrierRepository carrierRepository) {
+        this.carrierRepository = carrierRepository;
+    }
+
+    public Optional<Carrier> findByCode(String code) {
+        return carrierRepository.findByCode(code);
+    }
+}
+----
+
+These services will be used by the `FlightMapper` to fetch and set `origin`, `destination`, and `carrier` entities based on their codes.
+
+Also, introduce a method `findByCode` in the `CarrierRepository` to fetch entities based on their codes:
+
+[source,java]
+----
+public interface CarrierRepository extends JpaRepository<Carrier, Long> {
+    Optional<Carrier> findByCode(String code);
+}
+----
+
+And method `findByAirportCode` in the `AirportRepository` to fetch entities based on their codes:
+
+[source,java]
+----
+public interface AirportRepository extends JpaRepository<Airport, Long> {
+    Optional<Airport> findByAirportCode(String code);
+}
+----
+
+== Step 3: Create a FlightMapper Class
+
+To handle conversion of `FlightDTO` to `Flight`, create a `FlightMapper` class in the `com.luxoft.flights.mapper` package. This mapper will use `AirportService` and `CarrierService` to look up and set `origin`, `destination`, and `carrier` entities based on their codes.
+
+[source,java]
+----
+package com.luxoft.flights.mappers;
+
+import com.luxoft.flights.dto.FlightDTO;
+import com.luxoft.flights.model.Flight;
+import com.luxoft.flights.services.AirportService;
+import com.luxoft.flights.services.CarrierService;
+import com.luxoft.flights.exceptions.ResourceNotFoundException;
+import org.springframework.stereotype.Component;
+
+@Component
+public class FlightMapper {
+    private final AirportService airportService;
+    private final CarrierService carrierService;
+
+    public FlightMapper(AirportService airportService, CarrierService carrierService) {
+        this.airportService = airportService;
+        this.carrierService = carrierService;
+    }
+
+    public Flight toFlight(FlightDTO dto) {
+        Flight flight = new Flight();
+        flight.setTailNum(dto.getTailNum());
+        flight.setFlightDate(dto.getFlightDate());
+        flight.setDepDelay(dto.getDepDelay());
+        flight.setArrDelay(dto.getArrDelay());
+        flight.setCancelled(dto.getCancelled());
+
+        // Fetch and set the origin and destination based on airport codes
+        flight.setOrigin(airportService.findByCode(dto.getOriginAirportCode())
+                .orElseThrow(() -> new ResourceNotFoundException("Origin airport not found")));
+        flight.setDestination(airportService.findByCode(dto.getDestinationAirportCode())
+                .orElseThrow(() -> new ResourceNotFoundException("Destination airport not found")));
+
+        // Fetch and set the carrier
+        flight.setCarrier(carrierService.findByCode(dto.getCarrierCode())
+                .orElseThrow(() -> new ResourceNotFoundException("Carrier not found")));
+
+        return flight;
+    }
+
+}
+----
+
+**Explanation:**
+
+- **FlightMapper Class**: The `FlightMapper` component performs the conversion from `FlightDTO` to `Flight`.
+- **Service Injection**: Inject `AirportService` and `CarrierService` to perform lookups based on codes.
+- **Error Handling**: Throws `ResourceNotFoundException` if any of the referenced entities are not found.
+
+
+Also lets create a `ResourceNotFoundException` class:
+
+[source,java]
+----
+package com.luxoft.flights.exceptions;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public class ResourceNotFoundException extends RuntimeException {
+    public ResourceNotFoundException(String message) {
+        super(message);
+    }
+}
+----
+
+This exception will be thrown when the `Airport` or `Carrier` entity is not found based on the provided code. We use `@ResponseStatus(HttpStatus.NOT_FOUND)` to return a 404 status code when this exception is thrown. This ensures the client receives a clear error message when a referenced entity is not found.
+
+== Step 4: Modify the Controller to Use FlightDTO and FlightMapper
+
+In the `FlightController`, inject `FlightMapper` and use it to convert `FlightDTO` to `Flight` before saving.
+
+Replace the existing addFlight method meant for Flight entity with the new one expecting FlightDTO.
+
+[source,java]
+----
+@RestController
+@RequestMapping("/api/flights")
+public class FlightController {
+
+    private final DataService dataService;
+    private final FlightMapper flightMapper;
+
+    public FlightController(DataService dataService, FlightMapper flightMapper) {
+        this.dataService = dataService;
+        this.flightMapper = flightMapper;
+    }
+
+    @PostMapping
+    public Flight addFlight(@RequestBody FlightDTO flightDTO) {
+        Flight flight = flightMapper.toFlight(flightDTO);
+        return dataService.saveFlight(flight);
+    }
+
+    @PutMapping("/{id}")
+    public Flight updateFlight(@PathVariable Long id, @RequestBody FlightDTO flightDTO) {
+        Flight flight = flightMapper.toFlight(flightDTO);
+        flight.setId(id);
+        return dataService.saveFlight(flight);
+    }
+
+    // Other methods...
+}
+----
+
+**Explanation:**
+
+- **FlightMapper Injection**: The controller uses `FlightMapper` to handle DTO-to-entity conversion.
+- **Controller Simplification**: This approach keeps the controller focused on request handling, while the mapper handles conversion logic.
+
+== Step 5: Implement saveFlight Method in DataService
+
+Ensure your `DataService` interface and `DBDataService` implementation contain a `saveFlight` method, as shown below:
+
+[source,java]
+----
+// In DataService interface
+Flight saveFlight(Flight flight);
+
+// In DBDataService class
+@Override
+public Flight saveFlight(Flight flight) {
+    return flightRepository.save(flight);
+}
+----
+
+Here we have excluded the check for the duplicate flight. You can add this check if required.
+
+== Step 6: Test the Updated Endpoints Using IntelliJ IDEA HTTP Client
+
+With `FlightDTO`, the JSON payload should use `originAirportCode`, `destinationAirportCode`, and `carrierCode`, matching the `FlightDTO` structure.
+
+You can use the same test file created in the previous task to test the updated endpoints.
+
+**Add a Flight**
+
+[source,http]
+----
+POST http://localhost:8080/api/flights
+Content-Type: application/json
+
+{
+  "tailNum": "AA123",
+  "flightDate": "2023-10-15",
+  "originAirportCode": "JFK",
+  "destinationAirportCode": "LAX",
+  "carrierCode": "AA",
+  "depDelay": 10,
+  "arrDelay": 5,
+  "cancelled": 0
+}
+----
+
+**Validate the Response**
+
+Now the controller will use `FlightMapper` to convert the `FlightDTO` to a `Flight` entity before saving. Therefore, the `origin`, `destination`, and `carrier` fields will be set correctly.
+
+In the response, ensure the `origin`, `destination`, and `carrier` fields are set correctly.
+In case if the `origin`, `destination`, or `carrier` is not found, the controller will return a 404 status code with an error message.
+
+Also you may include the following request to get all flights:
+
+[source,http]
+----
+GET http://localhost:8080/api/flights
+----
+
+You can use this request to verify that the flight was added successfully.
+
+**Update a Flight**
+
+[source,http]
+----
+PUT http://localhost:8080/api/flights/1
+Content-Type: application/json
+
+{
+  "tailNum": "AA124",
+  "flightDate": "2023-10-16",
+  "originAirportCode": "JFK",
+  "destinationAirportCode": "BOS",
+  "carrierCode": "AA",
+  "depDelay": 15,
+  "arrDelay": 8,
+  "cancelled": 0
+}
+----
+
+**Explanation**:
+- Replace `1` with the ID of the flight you wish to update.
+- The payload includes only the codes for `origin`, `destination`, and `carrier`, matching the fields in `FlightDTO`.
+
+== Exception Handling
+
+If the `origin`, `destination`, or `carrier` is not found based on the provided code, the `FlightMapper` will throw a `ResourceNotFoundException`. This exception is annotated with `@ResponseStatus(HttpStatus.NOT_FOUND)`, which returns a 404 status code when thrown.
+
+However, you can also add a global exception handler to handle this exception and return a custom error message. This approach ensures consistent error handling across the application.
+We will cover this in the next task.
+
+
+== Conclusion
+
+With `FlightDTO` and `FlightMapper`, we’ve separated the data representation of incoming requests from the internal `Flight` entity. This approach ensures `origin`, `destination`, and `carrier` fields are properly set, keeps the controller focused, and makes the conversion logic reusable.

@@ -1,0 +1,89 @@
+= Generating OpenAPI Documentation with SpringDoc
+
+In this task, we will generate OpenAPI documentation for our REST API using SpringDoc, which provides an interactive Swagger UI to explore and test the API.
+
+== Step 1: Add SpringDoc Dependency
+
+Add the SpringDoc OpenAPI UI starter dependency to your `pom.xml`.
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springdoc</groupId>
+    <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+    <version>2.6.0</version>
+</dependency>
+----
+
+== Step 2: Run the Application
+
+Start your Spring Boot application, which will now include Swagger UI automatically.
+
+== Step 3: Access Swagger UI
+
+Open a browser and navigate to `http://localhost:8080/swagger-ui.html` to access the generated API documentation. You should see an interactive interface displaying all available endpoints, their descriptions, and expected request/response formats.
+
+== Step 4: Customize API Documentation (Optional)
+
+For more descriptive API documentation, annotate your controllers and models with metadata.
+
+[source,java]
+----
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+@RestController
+@RequestMapping("/api/flights")
+@Tag(name = "Flight Controller", description = "Endpoints for managing flights")
+public class FlightController {
+    // ...
+}
+----
+
+Also it is possible to add tags to the method level:
+
+[source,java]
+----
+    @GetMapping
+    @Operation(summary = "Get all flights", description = "Retrieve a list of all flights")
+    public List<Flight> getAllFlights() {
+        return dataService.getFlights();
+    }
+----
+
+== Step 5: Add API Metadata (Optional)
+
+Create a configuration class `SpringDocConfig` to add metadata like title, version, and description.
+
+[source,java]
+----
+package com.luxoft.flights.config;
+
+import io.swagger.v3.oas.models.info.Info;
+import org.springdoc.core.GroupedOpenApi;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class SpringDocConfig {
+
+    @Bean
+    public GroupedOpenApi publicApi() {
+        return GroupedOpenApi.builder()
+                .group("flights")
+                .addOpenApiCustomizer(openApi -> openApi.info(new Info()
+                        .title("Flight API")
+                        .version("1.0")
+                        .description("API for managing flights")))
+                .pathsToMatch("/api/**")
+                .build();
+    }
+}
+----
+
+**Explanation:**
+
+- **`GroupedOpenApi`**: Allows for grouping and customizing API documentation by defining metadata for each group.
+
+== Conclusion
+
+By adding SpringDoc, you've provided a comprehensive and interactive way for developers to explore and understand your API. This is particularly helpful for API consumers and aids in seamless API integration.
